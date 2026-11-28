@@ -6,7 +6,16 @@ use Carrier\Config\ServersConfig;
 
 use function Tempest\env;
 
-$address = static fn (string $key, string $default): ?string => ($value = env($key, $default)) === 'off' ? null : $value;
+// "off", "no", "false" or "0" disables a listener, as on the `serve` command line.
+$address = static function (string $key, string $default): ?string {
+    $value = env($key, $default); // Tempest returns "false" as the boolean false
+
+    if ($value === false || in_array(strtolower(trim((string) $value)), ['off', 'no', '0'], true)) {
+        return null;
+    }
+
+    return trim((string) $value);
+};
 
 return new ServersConfig(
     telnet: $address('TELNET_ADDRESS', '0.0.0.0:2323'),
