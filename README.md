@@ -1,7 +1,9 @@
+<p>
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/getcarrier/carrier/main/brand/carrier-lockup-dark.svg">
   <img alt="Carrier" src="https://raw.githubusercontent.com/getcarrier/carrier/main/brand/carrier-lockup-light.svg" width="324" height="36">
 </picture>
+</p>
 
 # carrier/framework
 
