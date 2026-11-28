@@ -128,6 +128,7 @@ final class TelnetConnection extends BufferedConnection
                 }
 
                 $this->input->push($parsed['data']);
+                $this->input->waitForSpace(); // stop reading while the session is behind
             }
         } catch (StreamException) {
             // treated as hang-up below

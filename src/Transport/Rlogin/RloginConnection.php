@@ -87,6 +87,7 @@ final class RloginConnection extends BufferedConnection
         try {
             while (($chunk = $this->socket->read()) !== null) {
                 $this->input->push($chunk);
+                $this->input->waitForSpace(); // stop reading while the session is behind
             }
         } catch (StreamException) {
         } finally {

@@ -7,6 +7,7 @@ namespace Carrier\Session;
 use Carrier\Config\BbsConfig;
 use Carrier\Config\ServersConfig;
 use Carrier\Log\Logger;
+use Carrier\Transport\ConnectionLimiter;
 use Carrier\Transport\Rlogin\RloginServer;
 use Carrier\Transport\Server;
 use Carrier\Transport\Ssh\HostKeys;
@@ -33,6 +34,7 @@ final class ServerManager
         private readonly Container $container,
         private readonly WebRoutes $routes,
         private readonly Logger $logger,
+        private readonly ConnectionLimiter $limiter,
     ) {
     }
 
@@ -48,10 +50,10 @@ final class ServerManager
             : $configured;
 
         $this->servers = array_values(array_filter([
-            ($a = $address('telnet', $this->serversConfig->telnet)) ? new TelnetServer($a, $handler, $this->logger) : null,
-            ($a = $address('ssh', $this->serversConfig->ssh)) ? new SshServer($a, $handler, $this->logger, HostKeys::load($this->config->storage('keys')), $this->serversConfig) : null,
-            ($a = $address('rlogin', $this->serversConfig->rlogin)) ? new RloginServer($a, $handler, $this->logger) : null,
-            ($a = $address('web', $this->serversConfig->web)) ? new WebServer($a, $handler, $this->logger, $this->config, $this->serversConfig, $this->routes, $this->container) : null,
+            ($a = $address('telnet', $this->serversConfig->telnet)) ? new TelnetServer($a, $handler, $this->logger, $this->limiter) : null,
+            ($a = $address('ssh', $this->serversConfig->ssh)) ? new SshServer($a, $handler, $this->logger, HostKeys::load($this->config->storage('keys')), $this->serversConfig, $this->limiter) : null,
+            ($a = $address('rlogin', $this->serversConfig->rlogin)) ? new RloginServer($a, $handler, $this->logger, $this->limiter) : null,
+            ($a = $address('web', $this->serversConfig->web)) ? new WebServer($a, $handler, $this->logger, $this->config, $this->serversConfig, $this->routes, $this->container, $this->limiter) : null,
         ]));
 
         return $this->servers;

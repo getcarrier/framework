@@ -9,6 +9,7 @@ use Amp\Socket\Socket;
 use Carrier\Config\ServersConfig;
 use Carrier\Log\Logger;
 use Carrier\Transport\Connection;
+use Carrier\Transport\ConnectionLimiter;
 use Carrier\Transport\Server;
 
 use function Amp\async;
@@ -25,6 +26,7 @@ final class SshServer implements Server
         private readonly Logger $logger,
         private readonly HostKeys $hostKeys,
         private readonly ServersConfig $config,
+        private readonly ConnectionLimiter $limiter,
     ) {
     }
 
@@ -48,9 +50,35 @@ final class SshServer implements Server
 
         async(function (): void {
             while ($socket = $this->server?->accept()) {
-                async(fn () => (new SshConnection($socket, $this->hostKeys, $this->handler, $this->logger, $this->config))->run())->ignore();
+                async($this->serve(...), $socket)->ignore();
             }
         })->ignore();
+    }
+
+    private function serve(Socket $socket): void
+    {
+        $address = $socket->getRemoteAddress()->toString();
+
+        if (! $this->limiter->acquire($address)) {
+            $this->logger->warning('ssh {address}: too many connections from this address', ['address' => $address]);
+            $socket->close();
+
+            return;
+        }
+
+        if (! $this->limiter->acquirePendingSsh()) {
+            $this->limiter->release($address);
+            $this->logger->warning('ssh {address}: too many unauthenticated connections, refused', ['address' => $address]);
+            $socket->close();
+
+            return;
+        }
+
+        try {
+            new SshConnection($socket, $this->hostKeys, $this->handler, $this->logger, $this->config, $this->limiter)->run();
+        } finally {
+            $this->limiter->release($address);
+        }
     }
 
     public function stop(): void

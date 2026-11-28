@@ -7,6 +7,7 @@ namespace Carrier\Transport\Telnet;
 use Amp\Socket\ServerSocket;
 use Amp\Socket\Socket;
 use Carrier\Transport\Connection;
+use Carrier\Transport\ConnectionLimiter;
 use Carrier\Transport\Server;
 use Carrier\Log\Logger;
 
@@ -22,6 +23,7 @@ final class TelnetServer implements Server
         private readonly string $address,
         private readonly \Closure $handler,
         private readonly Logger $logger,
+        private readonly ConnectionLimiter $limiter,
     ) {
     }
 
@@ -54,6 +56,20 @@ final class TelnetServer implements Server
 
     private function serve(Socket $socket): void
     {
+        $address = $socket->getRemoteAddress()->toString();
+
+        if (! $this->limiter->acquire($address)) {
+            $this->logger->warning('telnet {address}: too many connections from this address', ['address' => $address]);
+            try {
+                $socket->write("\r\nToo many connections from your address. Hang up one and call again.\r\n");
+            } catch (\Throwable) {
+            }
+
+            $socket->close();
+
+            return;
+        }
+
         $connection = new TelnetConnection($socket);
 
         try {
@@ -63,6 +79,7 @@ final class TelnetServer implements Server
             $this->logger->error('telnet session failed: {error}', ['error' => $e, 'exception' => $e]);
         } finally {
             $connection->close();
+            $this->limiter->release($address);
         }
     }
 }

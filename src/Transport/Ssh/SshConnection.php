@@ -13,7 +13,10 @@ use Carrier\Config\ServersConfig;
 use Carrier\Log\Logger;
 use Carrier\Transport\BufferedConnection;
 use Carrier\Transport\Connection;
+use Carrier\Transport\ConnectionLimiter;
 use Carrier\Transport\Credentials;
+use Carrier\Transport\InputBuffer;
+use Revolt\EventLoop;
 
 use function Amp\async;
 use function Tempest\Container\get;
@@ -50,7 +53,8 @@ final class SshConnection extends BufferedConnection
         . 'E39E772C180E86039B2783A2EC07A28FB5C55DF06F4C52C9DE2BCBF695581718'
         . '3995497CEA956AE515D2261898FA051015728E5A8AACAA68FFFFFFFFFFFFFFFF';
 
-    private const int WINDOW = 2 * 1024 * 1024;
+    /** The channel window we grant: callers send keystrokes, so it matches the input buffer's capacity. */
+    private const int WINDOW = InputBuffer::CAPACITY;
 
     private const int MAX_PACKET = 32768;
 
@@ -99,6 +103,11 @@ final class SshConnection extends BufferedConnection
 
     private int $localConsumed = 0;
 
+    /** Bytes the client may still send on the session channel before we grant more. */
+    private int $localWindow = 0;
+
+    private bool $pending = true;
+
     private ?DeferredFuture $windowOpened = null;
 
     private bool $shellStarted = false;
@@ -112,8 +121,10 @@ final class SshConnection extends BufferedConnection
         private readonly \Closure $handler,
         private readonly Logger $logger,
         private readonly ServersConfig $config,
+        private readonly ?ConnectionLimiter $limiter = null,
     ) {
         parent::__construct($socket->getRemoteAddress()->toString());
+        $this->input->onConsumed($this->consumed(...));
         $this->inbound = PacketCipher::none();
         $this->outbound = PacketCipher::none();
         $this->info->type = 'ssh';
@@ -132,6 +143,15 @@ final class SshConnection extends BufferedConnection
     /** Run the transport until the client disconnects. */
     public function run(): void
     {
+        // A client gets a fixed time to finish the handshake and authenticate, like OpenSSH's LoginGraceTime.
+        $grace = EventLoop::delay($this->config->sshLoginGrace, function (): void {
+            if (! $this->authenticated && ! $this->closed) {
+                $this->logger->info('ssh {address}: did not authenticate in time', ['address' => $this->remoteAddress]);
+                $this->closed = true;
+                $this->socket->close();
+            }
+        });
+
         try {
             $this->socket->write(self::VERSION . "\r\n");
             $this->clientVersion = $this->readVersion();
@@ -152,6 +172,8 @@ final class SshConnection extends BufferedConnection
         } catch (StreamException) {
             // client went away
         } finally {
+            EventLoop::cancel($grace);
+            $this->releasePending();
             $this->closed = true;
             $this->input->close();
             $this->windowOpened?->complete();
@@ -316,6 +338,18 @@ final class SshConnection extends BufferedConnection
             if ($this->strictKex || $type >= 50) {
                 throw new SshException("Unexpected message {$type} during key exchange");
             }
+        }
+
+        $channelMessage = in_array($type, [
+            self::MSG_CHANNEL_WINDOW_ADJUST,
+            self::MSG_CHANNEL_DATA,
+            self::MSG_CHANNEL_EOF,
+            self::MSG_CHANNEL_CLOSE,
+            self::MSG_CHANNEL_REQUEST,
+        ], true);
+
+        if ($channelMessage && (! $this->authenticated || $this->peerChannel === null)) {
+            throw new SshException("Channel message {$type} without an open session channel");
         }
 
         match ($type) {
@@ -574,6 +608,7 @@ final class SshConnection extends BufferedConnection
     private function succeed(?Credentials $credentials): void
     {
         $this->authenticated = true;
+        $this->releasePending();
         $this->credentials = $credentials;
         $this->send(Wire::byte(self::MSG_USERAUTH_SUCCESS));
     }
@@ -617,6 +652,7 @@ final class SshConnection extends BufferedConnection
         }
 
         $this->peerChannel = $sender;
+        $this->localWindow = self::WINDOW;
         $this->remoteWindow = $window;
         $this->remoteMaxPacket = max(1024, min($maxPacket, self::MAX_PACKET));
         $this->send(Wire::byte(self::MSG_CHANNEL_OPEN_CONFIRMATION) . Wire::uint32($sender) . Wire::uint32(0) . Wire::uint32(self::WINDOW) . Wire::uint32(self::MAX_PACKET));
@@ -676,12 +712,35 @@ final class SshConnection extends BufferedConnection
     {
         $message->readUint32();
         $data = $message->readString();
-        $this->input->push($data);
-        $this->localConsumed += strlen($data);
 
-        if ($this->localConsumed >= self::WINDOW / 2 && $this->peerChannel !== null) {
+        if (strlen($data) > $this->localWindow) {
+            throw new SshException('Client sent more than the channel window allows');
+        }
+
+        $this->localWindow -= strlen($data);
+        $this->input->push($data);
+    }
+
+    /**
+     * Window credit follows what the session has read, not what arrived, so a client that sends
+     * faster than the board reads is held back by its own SSH window.
+     */
+    private function consumed(int $bytes): void
+    {
+        $this->localConsumed += $bytes;
+
+        if ($this->localConsumed >= self::WINDOW / 2 && $this->peerChannel !== null && ! $this->closed) {
+            $this->localWindow += $this->localConsumed;
             $this->send(Wire::byte(self::MSG_CHANNEL_WINDOW_ADJUST) . Wire::uint32($this->peerChannel) . Wire::uint32($this->localConsumed));
             $this->localConsumed = 0;
+        }
+    }
+
+    private function releasePending(): void
+    {
+        if ($this->pending) {
+            $this->pending = false;
+            $this->limiter?->releasePendingSsh();
         }
     }
 

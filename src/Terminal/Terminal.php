@@ -20,6 +20,12 @@ use function Amp\delay;
  */
 final class Terminal
 {
+    /** Keys served from the typeahead queue between yields to the other callers. */
+    private const int YIELD_EVERY = 64;
+
+    /** Typeahead kept at most; anything older is dropped. */
+    private const int MAX_QUEUED = 1024;
+
     public readonly TerminalInfo $info;
 
     public readonly InputDecoder $decoder;
@@ -44,6 +50,9 @@ final class Terminal
 
     /** @var list<Key|Report> */
     private array $events = [];
+
+    /** Keys served from the typeahead queue, counted to yield to other callers regularly. */
+    private int $served = 0;
 
     public function __construct(public readonly Connection $connection)
     {
@@ -219,6 +228,12 @@ final class Terminal
                 $event = array_shift($this->events);
 
                 if ($event instanceof Key) {
+                    // Typed-ahead keys are served without waiting on the connection; let the other
+                    // callers run every so often so a paste or a flood can't hold the event loop.
+                    if (++$this->served % self::YIELD_EVERY === 0) {
+                        \Amp\delay(0);
+                    }
+
                     return $event;
                 }
             }
@@ -327,6 +342,10 @@ final class Terminal
 
         $this->lastInputAt = microtime(true);
         array_push($this->events, ...$this->decoder->feed($data));
+
+        if (count($this->events) > self::MAX_QUEUED) {
+            $this->events = array_slice($this->events, -self::MAX_QUEUED); // drop the oldest typeahead
+        }
 
         return true;
     }

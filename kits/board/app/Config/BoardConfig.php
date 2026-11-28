@@ -13,7 +13,7 @@ final class BoardConfig
         public string $handlePattern = '/^[A-Za-z0-9][A-Za-z0-9 _.\-]{1,23}$/',
         public array $reservedHandles = ['new', 'guest', 'bbs', 'sysop', 'all', 'system'],
         public array $newUserQuestions = ['real_name', 'location'],
-        public int $minPasswordLength = 6,
+        public int $minPasswordLength = 8,
         public int $oneliners = 10,
         public int $onelinerLength = 64,
         public int $lastCallers = 10,

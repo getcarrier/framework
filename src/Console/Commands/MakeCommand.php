@@ -45,7 +45,7 @@ final class MakeCommand
                 }
             }
 
-            PHP, "Add it to a menu: \$menu->option('X', '{$class}')->module({$class}::class);");
+            PHP, "Add it to a menu in app/Menus.php: \$menu->option('X', '{$class}')->module(Modules\\{$class}::class);");
     }
 
     #[ConsoleCommand('make:door', description: 'Create a door game in app/Doors')]

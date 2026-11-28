@@ -11,14 +11,18 @@ use Amp\Http\Server\RequestHandler\ClosureRequestHandler;
 use Amp\Http\Server\Response;
 use Amp\Http\Server\Router;
 use Amp\Http\Server\SocketHttpServer;
+use Amp\Websocket\Parser\Rfc6455ParserFactory;
 use Amp\Websocket\Server\Rfc6455Acceptor;
+use Amp\Websocket\Server\Rfc6455ClientFactory;
 use Amp\Websocket\Server\Websocket;
 use Amp\Websocket\Server\WebsocketClientHandler;
 use Amp\Websocket\WebsocketClient;
 use Carrier\Config\BbsConfig;
 use Carrier\Config\ServersConfig;
 use Carrier\Log\Logger;
+use Carrier\Transport\Address;
 use Carrier\Transport\Connection;
+use Carrier\Transport\ConnectionLimiter;
 use Carrier\Transport\Server;
 use Carrier\Web\WebRoutes;
 use Psr\Log\NullLogger;
@@ -31,6 +35,9 @@ use Tempest\Reflection\MethodReflector;
  */
 final class WebServer implements Server, WebsocketClientHandler
 {
+    /** Largest websocket message or frame a caller may send: keystrokes and pastes, nothing more. */
+    private const int MESSAGE_LIMIT = 65_536;
+
     private const array MIME = [
         'html' => 'text/html; charset=utf-8', 'css' => 'text/css; charset=utf-8', 'js' => 'text/javascript; charset=utf-8',
         'json' => 'application/json', 'svg' => 'image/svg+xml', 'png' => 'image/png', 'ico' => 'image/x-icon',
@@ -49,6 +56,7 @@ final class WebServer implements Server, WebsocketClientHandler
         private readonly ServersConfig $servers,
         private readonly WebRoutes $routes,
         private readonly Container $container,
+        private readonly ConnectionLimiter $limiter,
     ) {
     }
 
@@ -68,7 +76,18 @@ final class WebServer implements Server, WebsocketClientHandler
         $this->http->expose($this->address);
 
         $router = new Router($this->http, new NullLogger(), new DefaultErrorHandler());
-        $router->addRoute('GET', '/ws', new Websocket($this->http, new NullLogger(), new Rfc6455Acceptor(), $this));
+        $router->addRoute('GET', '/ws', new Websocket(
+            $this->http,
+            new NullLogger(),
+            new Rfc6455Acceptor(),
+            $this,
+            clientFactory: new Rfc6455ClientFactory(
+                parserFactory: new Rfc6455ParserFactory(
+                    messageSizeLimit: self::MESSAGE_LIMIT,
+                    frameSizeLimit: self::MESSAGE_LIMIT,
+                ),
+            ),
+        ));
 
         foreach ($this->routes->all() as [$method, $path, $action]) {
             $router->addRoute($method, $path, new ClosureRequestHandler(fn (Request $request) => $this->respond($action, $request)));
@@ -86,9 +105,22 @@ final class WebServer implements Server, WebsocketClientHandler
 
     public function handleClient(WebsocketClient $client, Request $request, Response $response): void
     {
-        $forwarded = $request->getHeader('x-forwarded-for');
-        $address = $forwarded !== null ? trim(explode(',', $forwarded)[0]) : $client->getRemoteAddress()->toString();
-        $connection = new WebSocketConnection($client, $address, $request->getUri()->getScheme() === 'https' || $request->getHeader('x-forwarded-proto') === 'https');
+        // Forwarded headers count only when the request comes from a proxy the board trusts;
+        // from anyone else they are ignored, so a caller can't pick their own address or claim https.
+        $peer = $client->getRemoteAddress()->toString();
+        $trusted = $this->servers->trustedProxies;
+        $fromProxy = Address::matchesAny($peer, $trusted);
+        $address = $fromProxy ? Address::forwardedClient($peer, $request->getHeader('x-forwarded-for'), $trusted) : $peer;
+        $secure = $request->getUri()->getScheme() === 'https'
+            || ($fromProxy && strtolower((string) $request->getHeader('x-forwarded-proto')) === 'https');
+        $connection = new WebSocketConnection($client, $address, $secure);
+
+        if (! $this->limiter->acquire($address)) {
+            $this->logger->warning('web {address}: too many connections from this address', ['address' => $address]);
+            $connection->close();
+
+            return;
+        }
 
         try {
             $connection->open();
@@ -97,6 +129,7 @@ final class WebServer implements Server, WebsocketClientHandler
             $this->logger->error('web session failed: {error}', ['error' => $e, 'exception' => $e]);
         } finally {
             $connection->close();
+            $this->limiter->release($address);
         }
     }
 

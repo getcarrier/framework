@@ -48,6 +48,7 @@ final class WebSocketConnection extends BufferedConnection
 
                     if ($message->isBinary()) {
                         $this->input->push($payload);
+                        $this->input->waitForSpace(); // stop receiving while the session is behind
                         continue;
                     }
 
