@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace App\Support;
 
 use App\Models\Caller;
+use App\Models\FileEntry;
 use App\Models\Mail;
 use App\Models\Message;
 use App\Models\Oneliner;
 use App\Modules\AreaSelect;
+use App\Modules\FileAreaSelect;
 use Carrier\Acs\AccessCheck;
 use Carrier\Art\DisplayCode;
 use Carrier\Auth\User;
@@ -63,6 +65,18 @@ final class BoardCodes
     public function messageArea(Session $session): ?string
     {
         return $session->isLoggedIn() ? AreaSelect::current($session)?->name : null;
+    }
+
+    #[DisplayCode('FA')]
+    public function fileArea(Session $session): ?string
+    {
+        return $session->isLoggedIn() ? FileAreaSelect::current($session)?->name : null;
+    }
+
+    #[DisplayCode('TF')]
+    public function totalFiles(): int
+    {
+        return FileEntry::count()->where('approved = ?', true)->execute();
     }
 
     #[AccessCheck('NM')]

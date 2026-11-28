@@ -7,14 +7,16 @@ namespace Carrier\Transport\Web;
 use Amp\Websocket\WebsocketClient;
 use Carrier\Terminal\Encoding;
 use Carrier\Transport\BufferedConnection;
+use Carrier\Transport\ControlChannel;
 
 use function Amp\async;
 
 /**
  * A caller in the browser terminal. Binary frames carry keystrokes and screen output;
- * text frames carry JSON control messages ({"type":"resize","cols":120,"rows":40}).
+ * text frames carry JSON control messages: from the page {"type":"resize","cols":120,"rows":40}, to the
+ * page {"type":"download","url":"/files/d/…"} and the other file transfer messages.
  */
-final class WebSocketConnection extends BufferedConnection
+final class WebSocketConnection extends BufferedConnection implements ControlChannel
 {
     private bool $closed = false;
 
@@ -90,6 +92,20 @@ final class WebSocketConnection extends BufferedConnection
 
         try {
             $this->client->sendBinary($bytes);
+        } catch (\Throwable) {
+            $this->closed = true;
+            $this->input->close();
+        }
+    }
+
+    public function control(array $message): void
+    {
+        if ($this->closed) {
+            return;
+        }
+
+        try {
+            $this->client->sendText(json_encode($message, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR));
         } catch (\Throwable) {
             $this->closed = true;
             $this->input->close();

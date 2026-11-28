@@ -43,6 +43,7 @@ final class Menus implements DefinesMenus
         $menus->define('main', function (MenuDefinition $menu) {
             $menu->title('Main menu')->art('main');
             $menu->option('M', 'Message areas')->goto('messages');
+            $menu->option('T', 'File areas')->goto('files');
             $menu->option('E', 'E-mail  (|NM new)')->module(Modules\Mail::class);
             $menu->option('C', 'Teleconference')->module(Modules\Teleconference::class);
             $menu->option('D', 'Door games')->goto('doors');
@@ -70,6 +71,15 @@ final class Menus implements DefinesMenus
             $menu->option('Q', 'Back to main')->back();
         });
 
+        $menus->define('files', function (MenuDefinition $menu) {
+            $menu->title('Files · |FA');
+            $menu->option('L', 'List files')->module(Modules\FileList::class);
+            $menu->option('N', 'New files since last scan')->module(Modules\FileNewScan::class);
+            $menu->option('U', 'Upload a file')->module(Modules\FileUpload::class)->acs('SL20');
+            $menu->option('A', 'Change area')->module(Modules\FileAreaSelect::class);
+            $menu->option('Q', 'Back to main')->back();
+        });
+
         $menus->define('doors', function (MenuDefinition $menu) {
             $menu->title('Door games')->art('doors')->doors()->columns(1);
             $menu->option('Q', 'Back to main')->back();
@@ -81,6 +91,8 @@ final class Menus implements DefinesMenus
             $menu->option('B', 'Broadcast to all nodes')->module(Modules\SysopConsole::class, ['tool' => 'broadcast']);
             $menu->option('K', 'Kick a node')->module(Modules\SysopConsole::class, ['tool' => 'kick']);
             $menu->option('A', 'New message area')->module(Modules\SysopConsole::class, ['tool' => 'area']);
+            $menu->option('F', 'Approve uploads')->module(Modules\SysopFiles::class, ['tool' => 'approve']);
+            $menu->option('N', 'New file area')->module(Modules\SysopFiles::class, ['tool' => 'area']);
             $menu->option('L', 'System log')->module(Modules\SysopConsole::class, ['tool' => 'log']);
             $menu->option('Q', 'Back to main')->back();
         });

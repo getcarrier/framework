@@ -11,7 +11,7 @@ use Tempest\Console\ConsoleApplication;
  */
 final class Carrier
 {
-    public const string VERSION = '0.2.2';
+    public const string VERSION = '0.3.0';
 
     public static function console(string $root): ConsoleApplication
     {

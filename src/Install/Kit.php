@@ -20,7 +20,7 @@ enum Kit: string
     public function description(): string
     {
         return match ($this) {
-            self::Board => 'Menus, login and apply, messages, mail, teleconference, oneliners, voting, bulletins, sysop tools, the default theme',
+            self::Board => 'Menus, login and apply, messages, mail, file areas, teleconference, oneliners, voting, bulletins, sysop tools, the default theme',
             self::Web => 'The browser terminal (xterm.js) and its status API',
             self::Games => 'Door games: Glowcrawl, Viper, Hi-Lo and an external door, The Oracle',
             self::Amber => 'The amber monochrome theme',

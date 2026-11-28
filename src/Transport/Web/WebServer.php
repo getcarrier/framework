@@ -19,6 +19,7 @@ use Amp\Websocket\Server\WebsocketClientHandler;
 use Amp\Websocket\WebsocketClient;
 use Carrier\Config\BbsConfig;
 use Carrier\Config\ServersConfig;
+use Carrier\Files\Transfers;
 use Carrier\Log\Logger;
 use Carrier\Transport\Address;
 use Carrier\Transport\Connection;
@@ -30,8 +31,8 @@ use Tempest\Container\Container;
 use Tempest\Reflection\MethodReflector;
 
 /**
- * HTTP + websocket listener: the browser terminal at /, its socket at /ws, #[Get] routes
- * discovered in the application, and static files from resources/web.
+ * HTTP + websocket listener: the browser terminal at /, its socket at /ws, file transfer links
+ * under /files/, #[Get] routes discovered in the application, and static files from resources/web.
  */
 final class WebServer implements Server, WebsocketClientHandler
 {
@@ -89,6 +90,14 @@ final class WebServer implements Server, WebsocketClientHandler
             ),
         ));
 
+        // Download and upload links handed out by Carrier\Files\FileTransfer.
+        $transfers = $this->container->get(Transfers::class);
+        $transfers->listenOn($this->address);
+        $token = static fn (Request $request): string => (string) ($request->getAttribute(Router::class)['token'] ?? '');
+        $router->addRoute('GET', '/files/d/{token}', new ClosureRequestHandler(static fn (Request $request) => $transfers->download($token($request))));
+        $router->addRoute('GET', '/files/u/{token}', new ClosureRequestHandler(static fn (Request $request) => $transfers->uploadPage($token($request))));
+        $router->addRoute('POST', '/files/u/{token}', new ClosureRequestHandler(static fn (Request $request) => $transfers->upload($request, $token($request))));
+
         foreach ($this->routes->all() as [$method, $path, $action]) {
             $router->addRoute($method, $path, new ClosureRequestHandler(fn (Request $request) => $this->respond($action, $request)));
         }
@@ -101,6 +110,7 @@ final class WebServer implements Server, WebsocketClientHandler
     {
         $this->http?->stop();
         $this->http = null;
+        $this->container->get(Transfers::class)->listenOn(null);
     }
 
     public function handleClient(WebsocketClient $client, Request $request, Response $response): void

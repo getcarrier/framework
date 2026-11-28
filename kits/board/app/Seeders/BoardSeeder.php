@@ -5,21 +5,28 @@ declare(strict_types=1);
 namespace App\Seeders;
 
 use App\Models\Conference;
+use App\Models\FileArea;
+use App\Models\FileEntry;
 use App\Models\Message;
 use App\Models\MessageArea;
 use App\Models\Oneliner;
 use App\Models\Poll;
 use App\Models\PollOption;
+use Carrier\Art\Sauce;
 use Carrier\Config\BbsConfig;
+use Carrier\Files\FilesConfig;
+use Carrier\Files\Storage\StoreException;
 use DateTimeImmutable;
 use Tempest\Database\DatabaseSeeder;
 use UnitEnum;
 
-/** Message areas, a welcome thread, a poll and a few oneliners so the board isn't empty. */
+/** Message areas, a welcome thread, a poll, a few oneliners and file areas so the board isn't empty. */
 final readonly class BoardSeeder implements DatabaseSeeder
 {
-    public function __construct(private BbsConfig $config)
-    {
+    public function __construct(
+        private BbsConfig $config,
+        private FilesConfig $files,
+    ) {
     }
 
     public function run(string|UnitEnum|null $database): void
@@ -101,6 +108,63 @@ final readonly class BoardSeeder implements DatabaseSeeder
             foreach ([['Ghost', 'first! ...or so it says'], ['Phosphor', 'the green glow never really left'], ['NoCarrier', '+++ATH0']] as [$handle, $text]) {
                 Oneliner::create(handle: $handle, text: $text, createdAt: $now);
             }
+        }
+
+        $this->fileAreas($now);
+    }
+
+    /** Three file areas; the ANSI art area starts with the board's own screens. */
+    private function fileAreas(DateTimeImmutable $now): void
+    {
+        $areas = [
+            'uploads' => ['Uploads', 'Anything goes: utilities, demos, text files', null, null],
+            'art' => ['ANSI Art', 'Screens and packs, in .ans, .asc, .xb or .zip', null, 'ans,asc,utf8ans,pipe,xb,zip,png'],
+            'sysop' => ['Sysop', 'For sysops only', 'SY', null],
+        ];
+        $sort = 0;
+
+        foreach ($areas as $key => [$name, $description, $acs, $extensions]) {
+            if (FileArea::count()->where('key = ?', $key)->execute() === 0) {
+                FileArea::create(
+                    key: $key,
+                    name: $name,
+                    description: $description,
+                    folder: $key,
+                    acsList: $acs,
+                    acsUpload: $acs ?? 'SL20',
+                    extensions: $extensions,
+                    sort: $sort++,
+                );
+            }
+        }
+
+        $art = FileArea::select()->where('key = ?', 'art')->first();
+
+        if ($art === null || FileEntry::count()->where('areaId = ?', $art->id->value)->execute() > 0) {
+            return;
+        }
+
+        foreach (glob($this->config->resources('themes') . '/*/art/*.ans') ?: [] as $path) {
+            $theme = basename(dirname($path, 2));
+            $name = ($theme === 'default' ? '' : "{$theme}-") . basename($path);
+            $bytes = (string) file_get_contents($path);
+            $sauce = Sauce::read($bytes);
+
+            try {
+                $this->files->store($art->store)->put($art->pathFor($name), $path);
+            } catch (StoreException) {
+                return;
+            }
+
+            FileEntry::create(
+                areaId: $art->id->value,
+                name: $name,
+                size: strlen($bytes),
+                sha256: hash('sha256', $bytes),
+                description: trim(($sauce?->title ?: ucfirst(pathinfo($path, PATHINFO_FILENAME))) . " screen of the {$theme} theme"),
+                uploaderHandle: $this->config->sysop,
+                createdAt: $now,
+            );
         }
     }
 }
