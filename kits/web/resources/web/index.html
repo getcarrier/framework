@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{{ bbs.name }}</title>
+    <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="/assets/vendor/xterm.css">
+    <link rel="stylesheet" href="/assets/style.css">
+</head>
+<body>
+    <header class="bar">
+        <span class="name">{{ bbs.name }}</span>
+        <span class="status" id="status">connecting…</span>
+        <span class="links">
+            <code id="telnet" data-address="{{ servers.telnet }}">telnet {{ servers.telnet }}</code>
+            <code id="ssh" data-address="{{ servers.ssh }}">ssh new@{{ servers.ssh }}</code>
+        </span>
+    </header>
+
+    <main>
+        <div class="screen">
+            <div id="terminal"></div>
+            <button id="reconnect" hidden>Call again</button>
+        </div>
+
+        <aside>
+            <section>
+                <h2>Online</h2>
+                <ol id="online" class="list"></ol>
+            </section>
+            <section>
+                <h2>Last callers</h2>
+                <ol id="callers" class="list"></ol>
+            </section>
+            <section>
+                <h2>Oneliners</h2>
+                <ol id="oneliners" class="list"></ol>
+            </section>
+            <section class="stats" id="stats"></section>
+        </aside>
+    </main>
+
+    <script src="/assets/vendor/xterm.js"></script>
+    <script src="/assets/app.js"></script>
+</body>
+</html>

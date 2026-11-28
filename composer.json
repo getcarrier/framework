@@ -1,0 +1,60 @@
+{
+    "name": "carrier/framework",
+    "description": "A framework for building telnet, SSH and web bulletin board systems, on Tempest and Amp.",
+    "type": "library",
+    "license": "MIT",
+    "keywords": [
+        "bbs",
+        "telnet",
+        "ssh",
+        "ansi",
+        "door games",
+        "amphp"
+    ],
+    "homepage": "https://github.com/getcarrier/carrier",
+    "support": {
+        "issues": "https://github.com/getcarrier/carrier/issues",
+        "source": "https://github.com/getcarrier/carrier",
+        "docs": "https://github.com/getcarrier/carrier/tree/main/docs"
+    },
+    "authors": [
+        {
+            "name": "Helge Sverre",
+            "homepage": "https://helgesver.re"
+        }
+    ],
+    "require": {
+        "ext-gmp": "*",
+        "ext-mbstring": "*",
+        "ext-openssl": "*",
+        "ext-pdo_sqlite": "*",
+        "ext-sodium": "*",
+        "php": ">=8.5",
+        "amphp/amp": "^3.1",
+        "amphp/byte-stream": "^2.1",
+        "amphp/http-server": "^3.4",
+        "amphp/http-server-router": "^2.0",
+        "amphp/process": "^2.1",
+        "amphp/socket": "^2.4",
+        "amphp/websocket-server": "^4.0",
+        "psr/log": "^3.0",
+        "tempest/console": "^3.21",
+        "tempest/container": "^3.21",
+        "tempest/core": "^3.21",
+        "tempest/database": "^3.21",
+        "tempest/event-bus": "^3.21"
+    },
+    "autoload": {
+        "psr-4": {
+            "Carrier\\": "src/"
+        }
+    },
+    "suggest": {
+        "ext-pcntl": "Shuts the server down cleanly on Ctrl-C"
+    },
+    "extra": {
+        "branch-alias": {
+            "dev-main": "0.2.x-dev"
+        }
+    }
+}

@@ -1,0 +1,164 @@
+@font-face {
+    font-family: "Web437 IBM VGA 8x16";
+    src: url("/assets/vendor/Web437_IBM_VGA_8x16.woff") format("woff");
+    font-display: block;
+}
+
+:root {
+    color-scheme: dark;
+    --bg: #05070a;
+    --panel: #0b0f14;
+    --line: #18222c;
+    --text: #aaaaaa;
+    --dim: #5a6672;
+    --hi: #ffffff;
+    --cyan: #55ffff;
+    --font: "Web437 IBM VGA 8x16", ui-monospace, monospace;
+}
+
+* {
+    box-sizing: border-box;
+}
+
+html, body {
+    margin: 0;
+    height: 100%;
+    background: var(--bg);
+    color: var(--text);
+    font: 16px/1.25 var(--font);
+}
+
+.bar {
+    display: flex;
+    gap: 24px;
+    align-items: baseline;
+    padding: 10px 20px;
+    border-bottom: 1px solid var(--line);
+    background: var(--panel);
+    flex-wrap: wrap;
+}
+
+.bar .name {
+    color: var(--cyan);
+}
+
+.bar .status {
+    color: var(--dim);
+}
+
+.bar .links {
+    margin-left: auto;
+    display: flex;
+    gap: 16px;
+    flex-wrap: wrap;
+}
+
+code {
+    font: inherit;
+    color: var(--hi);
+    cursor: copy;
+}
+
+code:hover {
+    color: var(--cyan);
+}
+
+main {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 300px;
+    gap: 20px;
+    padding: 20px;
+    align-items: start;
+}
+
+.screen {
+    position: relative;
+    display: grid;
+    place-items: center;
+    padding: 14px;
+    background: #000;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    box-shadow: 0 0 60px rgba(85, 255, 255, 0.05);
+}
+
+#terminal {
+    line-height: 1;
+}
+
+#reconnect {
+    position: absolute;
+    inset: auto auto 28px 50%;
+    transform: translateX(-50%);
+    font: inherit;
+    color: #000;
+    background: var(--cyan);
+    border: 0;
+    padding: 8px 18px;
+    cursor: pointer;
+}
+
+aside {
+    display: grid;
+    gap: 16px;
+}
+
+aside section {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    padding: 12px 14px;
+}
+
+h2 {
+    margin: 0 0 8px;
+    font: inherit;
+    color: var(--cyan);
+}
+
+.list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 4px;
+}
+
+.list li {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    overflow: hidden;
+    white-space: nowrap;
+}
+
+.list .who {
+    color: var(--hi);
+}
+
+.list .what {
+    color: var(--dim);
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.list .empty {
+    color: var(--dim);
+}
+
+.stats {
+    display: flex;
+    justify-content: space-between;
+    color: var(--dim);
+}
+
+.stats b {
+    color: var(--hi);
+    font-weight: normal;
+}
+
+@media (max-width: 1100px) {
+    main {
+        grid-template-columns: 1fr;
+    }
+}

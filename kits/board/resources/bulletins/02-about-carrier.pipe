@@ -1,0 +1,15 @@
+Title: About this software
+|CL|11  About Carrier|08
+  ────────────────────────────────────────────────────────────────────
+|07  This board runs on |15Carrier|07, a PHP 8.5 framework for bulletin board
+  systems built on Tempest and Amp. Everything you see is built from
+  parts a sysop can swap out:
+
+|03   ■ |07Menus|08 ..........|07 one PHP class, app/Menus.php
+|03   ■ |07Art|08 ............|07 resources/themes/*/art (.ans, .asc, .pipe)
+|03   ■ |07Display codes|08 ..|07 methods marked #[DisplayCode], found at boot
+|03   ■ |07Access rules|08 ...|07 ACS strings: SL20 & !PR[web] | SY
+|03   ■ |07Doors|08 ..........|07 #[Door] modules or external programs
+|03   ■ |07Transports|08 .....|07 telnet, SSH, rlogin and websockets, one process
+
+|07  You are on node |15|ND|07 via |15|PR|07, terminal |15|TE|07 (|15|EN|07, |15|SW|07x|15|SH|07).
