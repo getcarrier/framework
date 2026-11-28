@@ -71,6 +71,12 @@ main {
     align-items: start;
 }
 
+.call {
+    display: grid;
+    gap: 10px;
+    min-width: 0;
+}
+
 .screen {
     position: relative;
     display: grid;
@@ -80,10 +86,15 @@ main {
     border: 1px solid var(--line);
     border-radius: 6px;
     box-shadow: 0 0 60px rgba(85, 255, 255, 0.05);
+    overflow: hidden;
+    touch-action: manipulation;
+    -webkit-user-select: none;
+    user-select: none;
 }
 
 #terminal {
     line-height: 1;
+    overflow: hidden; /* a scaled-down terminal still takes its full size in layout */
 }
 
 #reconnect {
@@ -157,8 +168,115 @@ h2 {
     font-weight: normal;
 }
 
+/* The key bar: the keys a phone keyboard lacks. Shown on touch screens only. */
+.keys {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    touch-action: manipulation;
+}
+
+.keys[hidden] {
+    display: none;
+}
+
+.keys button {
+    flex: 1 0 auto;
+    min-width: 44px;
+    min-height: 40px;
+    padding: 0 10px;
+    font: inherit;
+    color: var(--hi);
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.keys button:active,
+.keys button[aria-pressed="true"] {
+    color: #000;
+    background: var(--cyan);
+    border-color: var(--cyan);
+}
+
+.keys button:focus-visible {
+    outline: 2px solid var(--cyan);
+    outline-offset: 2px;
+}
+
 @media (max-width: 1100px) {
     main {
         grid-template-columns: 1fr;
     }
+}
+
+@media (max-width: 700px) {
+    .bar {
+        gap: 4px 16px;
+        padding: 8px 12px;
+    }
+
+    .bar .links {
+        margin-left: 0;
+        gap: 4px 16px;
+    }
+
+    main {
+        gap: 12px;
+        padding: 8px;
+    }
+
+    .screen {
+        padding: 4px;
+        border-radius: 4px;
+    }
+}
+
+/* Short landscape screens: the key bar becomes a column beside the terminal, the header shrinks. */
+@media (orientation: landscape) and (max-height: 520px) {
+    .bar .links {
+        display: none;
+    }
+
+    .call:has(.keys:not([hidden])) {
+        grid-template-columns: minmax(0, 1fr) auto;
+        align-items: start;
+    }
+
+    .keys {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(52px, auto));
+        align-content: start;
+        gap: 4px;
+    }
+
+    .keys button {
+        min-height: 34px;
+        padding: 0 6px;
+    }
+}
+
+/* Full screen: the terminal and the key bar fill the page. */
+body.fullscreen .bar,
+body.fullscreen aside {
+    display: none;
+}
+
+body.fullscreen main {
+    display: block;
+    height: 100dvh;
+    padding: max(6px, env(safe-area-inset-top)) max(6px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-bottom)) max(6px, env(safe-area-inset-left));
+}
+
+body.fullscreen .call {
+    height: 100%;
+    grid-template-rows: 1fr auto;
+}
+
+body.fullscreen .screen {
+    border: 0;
+    border-radius: 0;
+    padding: 0;
+    box-shadow: none;
 }

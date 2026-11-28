@@ -48,11 +48,13 @@ final class Terminal
 
     public float $lastInputAt;
 
-    /** @var list<Key|Report> */
+    /** @var list<Key|Report|Mouse> */
     private array $events = [];
 
     /** Keys served from the typeahead queue, counted to yield to other callers regularly. */
     private int $served = 0;
+
+    private bool $mouseOn = false;
 
     public function __construct(public readonly Connection $connection)
     {
@@ -221,11 +223,60 @@ final class Terminal
      */
     public function readKey(?float $timeout = null, ?Cancellation $cancellation = null): ?Key
     {
+        $event = $this->readEvent($timeout, $cancellation, mouse: false);
+
+        return $event instanceof Key ? $event : null;
+    }
+
+    /**
+     * Like {@see readKey()}, but also returns mouse reports: clicks, taps and wheel turns, once
+     * {@see enableMouse()} has turned tracking on. readKey() drops them.
+     *
+     * @throws Disconnected when the caller hangs up or the idle timeout passes
+     * @throws CancelledException when $cancellation is requested
+     */
+    public function readInput(?float $timeout = null, ?Cancellation $cancellation = null): Key|Mouse|null
+    {
+        return $this->readEvent($timeout, $cancellation, mouse: true);
+    }
+
+    /** Ask the terminal to report clicks and taps (SGR mouse), if it is known to support it. */
+    public function enableMouse(): self
+    {
+        if ($this->info->mouse && ! $this->mouseOn) {
+            $this->raw("\e[?1000h\e[?1006h");
+            $this->mouseOn = true;
+        }
+
+        return $this;
+    }
+
+    public function disableMouse(): self
+    {
+        if ($this->mouseOn) {
+            $this->raw("\e[?1006l\e[?1000l");
+            $this->mouseOn = false;
+        }
+
+        return $this;
+    }
+
+    public function mouseEnabled(): bool
+    {
+        return $this->mouseOn;
+    }
+
+    private function readEvent(?float $timeout, ?Cancellation $cancellation, bool $mouse): Key|Mouse|null
+    {
         $deadline = $timeout !== null ? microtime(true) + $timeout : null;
 
         while (true) {
             while ($this->events !== []) {
                 $event = array_shift($this->events);
+
+                if ($mouse && $event instanceof Mouse && ($event->isClick() || $event->isWheelUp() || $event->isWheelDown())) {
+                    return $event;
+                }
 
                 if ($event instanceof Key) {
                     // Typed-ahead keys are served without waiting on the connection; let the other
@@ -510,11 +561,21 @@ final class Terminal
     public function hotkey(string $keys, bool $escapable = false, ?Cancellation $cancellation = null): ?string
     {
         $allowed = mb_str_split(mb_strtoupper($keys));
+        $enter = in_array("\r", $allowed, true);
 
         while (true) {
-            $key = $this->readKey(cancellation: $cancellation);
+            $key = $enter ? $this->readInput(cancellation: $cancellation) : $this->readKey(cancellation: $cancellation);
 
             if ($key === null) {
+                continue;
+            }
+
+            // Where Enter is an answer, a click or tap gives it.
+            if ($key instanceof Mouse) {
+                if ($key->isClick()) {
+                    return "\r";
+                }
+
                 continue;
             }
 
@@ -536,7 +597,11 @@ final class Terminal
     {
         $saved = $this->attr->copy();
         $this->write($prompt ?? $this->pausePrompt);
-        $this->readKey();
+
+        // Any key, or a click or tap anywhere.
+        while (! ($event = $this->readInput()) instanceof Key && ! ($event instanceof Mouse && $event->isClick())) {
+        }
+
         $this->raw("\r" . Ansi::RESET . Ansi::CLEAR_EOL);
         [$this->attr->fg, $this->attr->bg, $this->attr->blink] = [$saved->fg, $saved->bg, $saved->blink];
         $this->raw($this->attr->sgr($this->colors()));

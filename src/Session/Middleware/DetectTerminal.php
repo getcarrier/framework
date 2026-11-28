@@ -27,6 +27,9 @@ final readonly class DetectTerminal
             return null;
         }
 
+        // Clicks and taps work in menus, lists and prompts on terminals that report them.
+        $terminal->enableMouse();
+
         return $next($session);
     }
 }

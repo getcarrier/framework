@@ -34,7 +34,7 @@ final class InputDecoder
     {
     }
 
-    /** @return list<Key|Report> */
+    /** @return list<Key|Report|Mouse> */
     public function feed(string $bytes): array
     {
         $this->pending .= $bytes;
@@ -102,7 +102,7 @@ final class InputDecoder
     /**
      * Give up waiting: whatever is pending is treated as typed.
      *
-     * @return list<Key|Report>
+     * @return list<Key|Report|Mouse>
      */
     public function flush(): array
     {
@@ -128,7 +128,7 @@ final class InputDecoder
     }
 
     /**
-     * @param list<Key|Report|null> $events
+     * @param list<Key|Report|Mouse|null> $events
      * @return int bytes consumed, 0 when incomplete
      */
     private function escape(int $i, array &$events): int
@@ -195,10 +195,15 @@ final class InputDecoder
         return $j - $i + 1;
     }
 
-    private function csi(string $paramString, string $final, string $raw): Key|Report|null
+    private function csi(string $paramString, string $final, string $raw): Key|Report|Mouse|null
     {
         $prefix = ($paramString !== '' && in_array($paramString[0], ['?', '=', '>', '<'], true)) ? $paramString[0] : '';
         $params = array_map(intval(...), $paramString === '' ? [] : explode(';', ltrim($paramString, '?=><')));
+
+        // SGR mouse: CSI < button ; col ; row M (press) or m (release).
+        if ($prefix === '<' && ($final === 'M' || $final === 'm') && count($params) === 3) {
+            return new Mouse($params[0], $params[1], $params[2], $final === 'M', $raw);
+        }
 
         if ($final === 'R' && count($params) === 2 && $prefix !== '>') {
             return new Report(Report::CURSOR, $params, $raw);
@@ -224,7 +229,7 @@ final class InputDecoder
     }
 
     /**
-     * @param list<Key|Report|null> $events
+     * @param list<Key|Report|Mouse|null> $events
      * @return int bytes consumed, 0 when incomplete
      */
     private function highByte(int $i, array &$events): int

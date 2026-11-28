@@ -42,6 +42,9 @@ final class TerminalInfo
     /** Set when the transport already knows the encoding (e.g. the web client says UTF-8). */
     public bool $encodingReported = false;
 
+    /** Whether the terminal reports clicks and taps (SGR mouse); the web terminal does. */
+    public bool $mouse = false;
+
     /** @var list<\Closure(int, int): void> */
     private array $resizeListeners = [];
 

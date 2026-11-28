@@ -1,8 +1,14 @@
 // Browser terminal for the board: xterm.js over a websocket, 80x25 like a real BBS screen.
 // Binary frames carry keystrokes and screen output; text frames carry JSON control messages.
+//
+// On a phone the whole 80x25 screen is scaled to fit, a key bar supplies the keys a phone keyboard
+// lacks, and taps reach the board as mouse clicks (the board turns mouse tracking on), so menu
+// items, list rows and "press any key" prompts can be tapped.
 
 const COLS = 80;
 const ROWS = 25;
+const CELL_W = 8;
+const CELL_H = 16;
 
 // VGA palette in ANSI order.
 const theme = {
@@ -15,22 +21,19 @@ const theme = {
 
 const statusLine = document.getElementById('status');
 const reconnect = document.getElementById('reconnect');
+const screen = document.querySelector('.screen');
+const holder = document.getElementById('terminal');
+const keys = document.getElementById('keys');
+const touch = window.matchMedia('(pointer: coarse)').matches;
 const encoder = new TextEncoder();
 let socket = null;
-
-function fontSize() {
-    const box = document.querySelector('.screen').getBoundingClientRect();
-    const byWidth = Math.floor((box.width - 30) / COLS / 8) * 16;
-    const byHeight = Math.floor((window.innerHeight - 140) / ROWS / 16) * 16;
-
-    return Math.max(16, Math.min(byWidth, byHeight, 32));
-}
+let ctrlArmed = false;
 
 const term = new Terminal({
     cols: COLS,
     rows: ROWS,
     fontFamily: '"Web437 IBM VGA 8x16", monospace',
-    fontSize: 16,
+    fontSize: CELL_H,
     lineHeight: 1,
     letterSpacing: 0,
     fontWeightBold: 'normal',
@@ -40,6 +43,64 @@ const term = new Terminal({
     allowProposedApi: true,
     theme,
 });
+
+function send(data) {
+    if (socket?.readyState === WebSocket.OPEN) {
+        socket.send(encoder.encode(data));
+    }
+}
+
+// --------------------------------------------------------------- fitting
+
+// The space the screen may use: the visible part of the page (which shrinks while a phone
+// keyboard is open), minus whatever sits above the screen and the key bar below it.
+function available() {
+    const viewport = window.visualViewport;
+    const height = viewport ? viewport.height : window.innerHeight;
+    const top = screen.getBoundingClientRect().top + (viewport ? viewport.offsetTop : 0) - (window.scrollY || 0);
+    const style = getComputedStyle(screen);
+    const padX = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight) + 2;
+    const padY = parseFloat(style.paddingTop) + parseFloat(style.paddingBottom) + 2;
+    const beside = ! keys.hidden && getComputedStyle(keys).display === 'grid';
+    const below = keys.hidden || beside ? 12 : keys.getBoundingClientRect().height + 12;
+    const fullscreen = document.body.classList.contains('fullscreen');
+
+    return {
+        width: screen.clientWidth - padX,
+        height: (fullscreen ? height : height - Math.max(0, top)) - padY - below,
+    };
+}
+
+// Whole 16px or 32px steps keep the VGA font sharp; below 1x the screen is scaled down instead, so
+// all 80 columns stay visible on a phone. Pinch zoom works on top of that.
+function fit() {
+    const { width, height } = available();
+    const scale = Math.min(width / (COLS * CELL_W), height / (ROWS * CELL_H));
+    const xterm = holder.querySelector('.xterm');
+
+    if (scale >= 1) {
+        term.options.fontSize = Math.min(2, Math.floor(scale)) * CELL_H;
+        if (xterm) {
+            xterm.style.transform = '';
+        }
+        holder.style.width = '';
+        holder.style.height = '';
+
+        return;
+    }
+
+    term.options.fontSize = CELL_H;
+
+    if (xterm) {
+        const factor = Math.max(0.3, scale);
+        xterm.style.transformOrigin = '0 0';
+        xterm.style.transform = `scale(${factor})`;
+        holder.style.width = `${COLS * CELL_W * factor}px`;
+        holder.style.height = `${ROWS * CELL_H * factor}px`;
+    }
+}
+
+// ------------------------------------------------------------- connection
 
 function connect() {
     reconnect.hidden = true;
@@ -53,7 +114,10 @@ function connect() {
     socket.onopen = () => {
         statusLine.textContent = 'connected';
         socket.send(JSON.stringify({ type: 'hello', cols: COLS, rows: ROWS }));
-        term.focus();
+
+        if (! touch) {
+            term.focus();
+        }
     };
 
     socket.onmessage = (event) => {
@@ -69,15 +133,144 @@ function connect() {
 }
 
 term.onData((data) => {
-    if (socket?.readyState === WebSocket.OPEN) {
-        socket.send(encoder.encode(data));
+    // Ctrl on the key bar applies to the next letter typed on the phone keyboard.
+    if (ctrlArmed && data.length === 1 && /[a-z@\[\\\]^_]/i.test(data)) {
+        setCtrl(false);
+        send(String.fromCharCode(data.toUpperCase().charCodeAt(0) & 0x1f));
+
+        return;
     }
+
+    send(data);
 });
 
 reconnect.addEventListener('click', connect);
 
+// ------------------------------------------------------------------- taps
+
+// On a scaled screen xterm.js would work out the wrong cell from a tap (it uses its unscaled cell
+// size), so taps are handled here: the cell comes from the screen's size on the page, and the click
+// goes to the board in SGR form, as xterm.js sends a mouse click. Desktop mice keep xterm's own
+// handling. Taps don't focus the terminal, so the phone keyboard stays closed while menus are used.
+let lastPointer = 'mouse';
+
+function mouseTracking() {
+    const mode = term.modes?.mouseTrackingMode;
+
+    return mode !== undefined && mode !== 'none';
+}
+
+holder.addEventListener('pointerdown', (event) => {
+    lastPointer = event.pointerType;
+
+    if (event.pointerType !== 'mouse') {
+        event.preventDefault(); // no emulated mousedown/mouseup for xterm.js
+    }
+}, { capture: true });
+
+holder.addEventListener('click', (event) => {
+    if (lastPointer === 'mouse' || ! mouseTracking()) {
+        return;
+    }
+
+    const rect = holder.querySelector('.xterm-screen').getBoundingClientRect();
+    const col = Math.min(COLS, Math.max(1, Math.floor((event.clientX - rect.left) / (rect.width / COLS)) + 1));
+    const line = Math.min(ROWS, Math.max(1, Math.floor((event.clientY - rect.top) / (rect.height / ROWS)) + 1));
+
+    send(`\x1b[<0;${col};${line}M\x1b[<0;${col};${line}m`);
+}, { capture: true });
+
+// ---------------------------------------------------------------- key bar
+
+const SEQUENCES = {
+    esc: '\x1b',
+    tab: '\t',
+    up: '\x1b[A',
+    down: '\x1b[B',
+    right: '\x1b[C',
+    left: '\x1b[D',
+    enter: '\r',
+    backspace: '\x7f',
+};
+
+function setCtrl(on) {
+    ctrlArmed = on;
+    keys.querySelector('[data-key="ctrl"]')?.setAttribute('aria-pressed', String(on));
+}
+
+function textarea() {
+    return holder.querySelector('.xterm-helper-textarea');
+}
+
+// The phone keyboard stays closed while menus are tapped; the keyboard key opens and closes it.
+function setKeyboard(open) {
+    const input = textarea();
+
+    if (! input) {
+        return;
+    }
+
+    input.setAttribute('inputmode', open ? 'text' : 'none');
+    keys.querySelector('[data-key="keyboard"]')?.setAttribute('aria-pressed', String(open));
+
+    if (open) {
+        input.blur();
+        input.focus();
+    } else {
+        input.blur();
+    }
+}
+
+async function setFullscreen(on) {
+    document.body.classList.toggle('fullscreen', on);
+    keys.querySelector('[data-key="fullscreen"]')?.setAttribute('aria-pressed', String(on));
+
+    try {
+        if (on && ! document.fullscreenElement && document.documentElement.requestFullscreen) {
+            await document.documentElement.requestFullscreen({ navigationUI: 'hide' });
+        } else if (! on && document.fullscreenElement) {
+            await document.exitFullscreen();
+        }
+    } catch {
+        // iOS Safari has no element fullscreen; the full-page layout stands in for it.
+    }
+
+    requestAnimationFrame(fit);
+}
+
+document.addEventListener('fullscreenchange', () => {
+    if (! document.fullscreenElement && document.body.classList.contains('fullscreen')) {
+        setFullscreen(false);
+    }
+});
+
+keys.addEventListener('pointerdown', (event) => event.preventDefault()); // keep focus where it is
+
+keys.addEventListener('click', (event) => {
+    const button = event.target.closest('button[data-key]');
+
+    if (! button) {
+        return;
+    }
+
+    const key = button.dataset.key;
+
+    if (key === 'ctrl') {
+        setCtrl(! ctrlArmed);
+    } else if (key === 'keyboard') {
+        setKeyboard(textarea()?.getAttribute('inputmode') === 'none');
+    } else if (key === 'fullscreen') {
+        setFullscreen(! document.body.classList.contains('fullscreen'));
+    } else if (SEQUENCES[key]) {
+        send(SEQUENCES[key]);
+        setCtrl(false);
+    }
+});
+
+// ---------------------------------------------------------------- sidebar
+
 document.querySelectorAll('code[data-address]').forEach((code) => {
-    if (!code.dataset.address) {
+    if (! code.dataset.address) {
         code.remove();
         return;
     }
@@ -85,7 +278,6 @@ document.querySelectorAll('code[data-address]').forEach((code) => {
     code.addEventListener('click', () => navigator.clipboard?.writeText(code.textContent));
 });
 
-// Sidebar: who's online, last callers, oneliners.
 const list = (id, items, render) => {
     const ol = document.getElementById(id);
     ol.replaceChildren(...(items.length ? items.map(render) : [Object.assign(document.createElement('li'), { className: 'empty', textContent: '—' })]));
@@ -121,15 +313,26 @@ async function refresh() {
     }
 }
 
+// ------------------------------------------------------------------ start
+
+keys.hidden = ! touch;
+
 document.fonts.load('16px "Web437 IBM VGA 8x16"').finally(() => {
-    term.open(document.getElementById('terminal'));
-    term.options.fontSize = fontSize();
+    term.open(holder);
+
+    if (touch) {
+        const input = textarea();
+        input?.setAttribute('inputmode', 'none');
+        input?.setAttribute('enterkeyhint', 'send');
+    }
+
+    fit();
     connect();
 });
 
-window.addEventListener('resize', () => {
-    term.options.fontSize = fontSize();
-});
+window.addEventListener('resize', fit);
+window.addEventListener('orientationchange', () => setTimeout(fit, 150));
+window.visualViewport?.addEventListener('resize', fit);
 
 refresh();
 setInterval(refresh, 15000);

@@ -7,12 +7,14 @@ namespace Carrier\Terminal\Widgets;
 use Amp\Cancellation;
 use Carrier\Terminal\Key;
 use Carrier\Terminal\KeyCode;
+use Carrier\Terminal\Mouse;
 use Carrier\Terminal\PipeCodes;
 use Carrier\Terminal\Terminal;
 
 /**
  * A lightbar over items placed anywhere on screen: a vertical list, a horizontal bar or a grid.
- * Arrows move between items by position; Enter picks; an item's hotkey picks it at once.
+ * Arrows move between items by position; Enter picks; an item's hotkey picks it at once. With
+ * mouse tracking on, a click or tap picks an item and the wheel moves the bar.
  */
 final class Lightbar
 {
@@ -55,9 +57,24 @@ final class Lightbar
 
         try {
             while (true) {
-                $key = $this->terminal->readKey(cancellation: $cancellation);
+                $key = $this->terminal->readInput(cancellation: $cancellation);
 
                 if ($key === null) {
+                    continue;
+                }
+
+                // A click or tap on an item picks it; the wheel moves the bar.
+                if ($key instanceof Mouse) {
+                    if ($key->isClick() && ($hit = $this->itemAt($key->col, $key->row)) !== null) {
+                        $this->move($hit);
+
+                        return $hit;
+                    }
+
+                    if ($key->isWheelUp() || $key->isWheelDown()) {
+                        $this->move($this->neighbour(0, $key->isWheelUp() ? -1 : 1));
+                    }
+
                     continue;
                 }
 
@@ -101,6 +118,18 @@ final class Lightbar
         } finally {
             $this->terminal->showCursor();
         }
+    }
+
+    /** The item drawn at a screen position, if any. */
+    public function itemAt(int $col, int $row): ?int
+    {
+        foreach ($this->items as $i => $item) {
+            if ($item->row === $row && $col >= $item->col && $col < $item->col + max(1, $item->width)) {
+                return $i;
+            }
+        }
+
+        return null;
     }
 
     private function move(int $index): void

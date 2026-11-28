@@ -22,6 +22,7 @@ final class WebSocketConnection extends BufferedConnection
     {
         parent::__construct($remoteAddress);
         $this->info->type = 'xterm.js';
+        $this->info->mouse = true;
         $this->info->encoding = Encoding::Utf8;
         $this->info->encodingReported = true;
     }

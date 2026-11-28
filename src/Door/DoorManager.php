@@ -102,7 +102,15 @@ final class DoorManager
                 return $this->modules->run($door->module, $session, activity: $session->activity);
             }
 
-            $this->external->run($door, $session);
+            // An external program reads the raw connection: mouse reports would reach it as junk.
+            $mouse = $session->terminal->mouseEnabled();
+            $session->terminal->disableMouse();
+
+            try {
+                $this->external->run($door, $session);
+            } finally {
+                $mouse && $session->terminal->enableMouse();
+            }
 
             return null;
         } catch (Disconnected $e) {

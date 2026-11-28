@@ -14,6 +14,7 @@ use Carrier\Session\NodeMessage;
 use Carrier\Session\Session;
 use Carrier\Terminal\Key;
 use Carrier\Terminal\KeyCode;
+use Carrier\Terminal\Mouse;
 use Carrier\Terminal\PipeCodes;
 use Carrier\Terminal\Terminal;
 use Carrier\Terminal\Widgets\Lightbar;
@@ -404,7 +405,22 @@ final class MenuRunner
 
             $key = $index ?? new Key(KeyCode::Escape);
         } else {
-            $key = $terminal->readKey(cancellation: $interrupt);
+            // A tap on a line of a generated menu picks that option; taps elsewhere are ignored.
+            while (($key = $terminal->readInput(cancellation: $interrupt)) instanceof Mouse) {
+                $hit = $key->isClick() ? $this->itemAt($layout->items, $key->col, $key->row) : null;
+
+                if ($hit === null || ! isset($layout->visible[$hit])) {
+                    continue;
+                }
+
+                $option = $layout->visible[$hit];
+
+                if ($option->isHotkey()) {
+                    $terminal->writeln('|15' . PipeCodes::escape($option->key) . '|07');
+                }
+
+                return $option;
+            }
         }
 
         if ($key === null) {
@@ -434,6 +450,18 @@ final class MenuRunner
         }
 
         return $option;
+    }
+
+    /** @param list<LightbarItem> $items */
+    private function itemAt(array $items, int $col, int $row): ?int
+    {
+        foreach ($items as $i => $item) {
+            if ($item->row === $row && $col >= $item->col && $col < $item->col + max(1, $item->width)) {
+                return $i;
+            }
+        }
+
+        return null;
     }
 
     /** @param list<MenuOption> $options */

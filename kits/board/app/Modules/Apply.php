@@ -30,7 +30,7 @@ final class Apply extends Module
         if (! $this->board->newUsers) {
             $terminal->writeln("\r\n|14This board is closed to new users right now.|07")->pause();
 
-            return Next::back();
+            return Next::menu($session->config->startMenu);
         }
 
         if ($this->art($session, 'newuser') === null) {
@@ -42,7 +42,7 @@ final class Apply extends Module
         $handle = $this->askHandle($terminal);
 
         if ($handle === null) {
-            return Next::back();
+            return Next::menu($session->config->startMenu);
         }
 
         $password = $this->askPassword($terminal);
@@ -69,7 +69,7 @@ final class Apply extends Module
         $terminal->writeln('|08' . str_repeat("\u{2500}", 40));
 
         if (! $terminal->confirm("\r\n|07Create this account?", true)) {
-            return Next::back();
+            return Next::menu($session->config->startMenu);
         }
 
         $config = $session->config;
