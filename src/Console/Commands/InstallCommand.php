@@ -32,7 +32,10 @@ final class InstallCommand
     ) {
     }
 
-    #[ConsoleCommand('install', description: 'Copy a kit (board, web, games, amber) or a package installer into the project')]
+    #[ConsoleCommand(
+        'install',
+        description: 'Copy a kit (board, web, games, amber) or a package installer into the project',
+    )]
     public function __invoke(
         #[ConsoleArgument(description: 'The installer to run; omit it to list them')]
         ?string $name = null,

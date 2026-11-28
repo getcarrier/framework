@@ -17,7 +17,10 @@ final class SshCommand
     {
     }
 
-    #[ConsoleCommand('ssh:keygen', description: 'Generate SSH host keys (ed25519 and RSA) and show their fingerprints')]
+    #[ConsoleCommand(
+        'ssh:keygen',
+        description: 'Generate SSH host keys (ed25519 and RSA) and show their fingerprints',
+    )]
     public function keygen(bool $force = false): void
     {
         $dir = $this->config->storage('keys');

@@ -23,7 +23,10 @@ final class ServeCommand
     ) {
     }
 
-    #[ConsoleCommand('serve', description: 'Start the BBS: telnet, SSH, rlogin and web listeners')]
+    #[ConsoleCommand(
+        'serve',
+        description: 'Start the BBS: telnet, SSH, rlogin and web listeners',
+    )]
     public function __invoke(
         #[ConsoleArgument(description: 'Telnet address, e.g. 0.0.0.0:2323, or "off"')] ?string $telnet = null,
         #[ConsoleArgument(description: 'SSH address, or "off"')] ?string $ssh = null,

@@ -27,7 +27,10 @@ final class ArtCommand
     ) {
     }
 
-    #[ConsoleCommand('art:show', description: 'Render an art file or named theme art in this terminal, or to HTML')]
+    #[ConsoleCommand(
+        'art:show',
+        description: 'Render an art file or named theme art in this terminal, or to HTML',
+    )]
     public function show(
         #[ConsoleArgument(description: 'File path or art name, e.g. matrix')] string $art,
         string $theme = 'default',
@@ -72,7 +75,10 @@ final class ArtCommand
         return ExitCode::SUCCESS;
     }
 
-    #[ConsoleCommand('art:info', description: 'Show the SAUCE record and view placeholders of an art file')]
+    #[ConsoleCommand(
+        'art:info',
+        description: 'Show the SAUCE record and view placeholders of an art file',
+    )]
     public function info(string $file): void
     {
         $art = ArtRepository::load($file);

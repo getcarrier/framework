@@ -11,7 +11,12 @@ use Carrier\Terminal\KeyCode;
 use Carrier\Terminal\Terminal;
 
 /** Real-time snake. Only the head, the tail and the food are redrawn each tick. */
-#[Door('viper', title: 'Viper', description: 'The snake game, at 2400 baud speeds.', order: 2)]
+#[Door(
+    'viper',
+    title: 'Viper',
+    description: 'The snake game, at 2400 baud speeds.',
+    order: 2,
+)]
 final class Viper extends DoorGame
 {
     private const int W = 38;

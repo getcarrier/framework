@@ -13,7 +13,12 @@ use Carrier\Terminal\Terminal;
  * Hi-Lo: bet credits on whether the next card is higher or lower. Credits persist between
  * calls (door_states), and broke players get a fresh stake once a day.
  */
-#[Door('hilo', title: 'Hi-Lo Casino', description: 'Bet your credits on the next card.', order: 3)]
+#[Door(
+    'hilo',
+    title: 'Hi-Lo Casino',
+    description: 'Bet your credits on the next card.',
+    order: 3,
+)]
 final class HiLo extends DoorGame
 {
     private const array RANKS = ['2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K', 'A'];

@@ -15,7 +15,13 @@ use Carrier\Terminal\Terminal;
  * Glowcrawl: a small turn-based dungeon crawl. Arrows/WASD/HJKL move and attack,
  * > descends, Q quits. Only cells that change are redrawn, so it is playable at 2400 baud.
  */
-#[Door('glowcrawl', title: 'Glowcrawl', description: 'Descend the phosphor caves. Gold, ghouls, glory.', acs: 'SL20', order: 1)]
+#[Door(
+    'glowcrawl',
+    title: 'Glowcrawl',
+    description: 'Descend the phosphor caves. Gold, ghouls, glory.',
+    acs: 'SL20',
+    order: 1,
+)]
 final class Glowcrawl extends DoorGame
 {
     private const int W = 60;

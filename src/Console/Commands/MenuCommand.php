@@ -21,7 +21,10 @@ final class MenuCommand
     ) {
     }
 
-    #[ConsoleCommand('menu:list', description: 'List menus and options, and check ACS strings and targets')]
+    #[ConsoleCommand(
+        'menu:list',
+        description: 'List menus and options, and check ACS strings and targets',
+    )]
     public function list(): ExitCode
     {
         $problems = [];
