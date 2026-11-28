@@ -39,9 +39,13 @@ final class TelnetConnection extends BufferedConnection
 
     private bool $gotType = false;
 
-    public function __construct(private readonly Socket $socket)
-    {
-        parent::__construct($socket->getRemoteAddress()->toString());
+    /** @param string $leftover bytes already read from the socket (after a PROXY header) */
+    public function __construct(
+        private readonly Socket $socket,
+        ?string $remoteAddress = null,
+        private string $leftover = '',
+    ) {
+        parent::__construct($remoteAddress ?? $socket->getRemoteAddress()->toString());
         $this->parser = new TelnetParser();
         $this->info->type = 'telnet';
     }
@@ -116,7 +120,10 @@ final class TelnetConnection extends BufferedConnection
     private function readLoop(): void
     {
         try {
-            while (($chunk = $this->socket->read()) !== null) {
+            $chunk = $this->leftover !== '' ? $this->leftover : $this->socket->read();
+            $this->leftover = '';
+
+            for (; $chunk !== null; $chunk = $this->socket->read()) {
                 $parsed = $this->parser->feed($chunk);
 
                 foreach ($parsed['commands'] as [$command, $option]) {

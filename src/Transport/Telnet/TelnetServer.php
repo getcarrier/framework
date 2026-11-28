@@ -8,6 +8,8 @@ use Amp\Socket\ServerSocket;
 use Amp\Socket\Socket;
 use Carrier\Transport\Connection;
 use Carrier\Transport\ConnectionLimiter;
+use Carrier\Transport\ProxyProtocol;
+use Carrier\Transport\ProxyProtocolException;
 use Carrier\Transport\Server;
 use Carrier\Log\Logger;
 
@@ -24,6 +26,7 @@ final class TelnetServer implements Server
         private readonly \Closure $handler,
         private readonly Logger $logger,
         private readonly ConnectionLimiter $limiter,
+        private readonly bool $proxyProtocol = false,
     ) {
     }
 
@@ -57,6 +60,19 @@ final class TelnetServer implements Server
     private function serve(Socket $socket): void
     {
         $address = $socket->getRemoteAddress()->toString();
+        $leftover = '';
+
+        if ($this->proxyProtocol) {
+            try {
+                ['address' => $forwarded, 'leftover' => $leftover] = ProxyProtocol::read($socket);
+                $address = $forwarded ?? $address;
+            } catch (ProxyProtocolException $e) {
+                $this->logger->warning('telnet {address}: {error}', ['address' => $address, 'error' => $e->getMessage()]);
+                $socket->close();
+
+                return;
+            }
+        }
 
         if (! $this->limiter->acquire($address)) {
             $this->logger->warning('telnet {address}: too many connections from this address', ['address' => $address]);
@@ -70,7 +86,7 @@ final class TelnetServer implements Server
             return;
         }
 
-        $connection = new TelnetConnection($socket);
+        $connection = new TelnetConnection($socket, $address, $leftover);
 
         try {
             $connection->open();

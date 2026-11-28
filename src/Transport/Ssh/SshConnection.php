@@ -122,8 +122,11 @@ final class SshConnection extends BufferedConnection
         private readonly Logger $logger,
         private readonly ServersConfig $config,
         private readonly ?ConnectionLimiter $limiter = null,
+        ?string $remoteAddress = null,
+        string $leftover = '',
     ) {
-        parent::__construct($socket->getRemoteAddress()->toString());
+        parent::__construct($remoteAddress ?? $socket->getRemoteAddress()->toString());
+        $this->readBuffer = $leftover;
         $this->input->onConsumed($this->consumed(...));
         $this->inbound = PacketCipher::none();
         $this->outbound = PacketCipher::none();

@@ -8,6 +8,8 @@ use Amp\Socket\ServerSocket;
 use Amp\Socket\Socket;
 use Carrier\Transport\Connection;
 use Carrier\Transport\ConnectionLimiter;
+use Carrier\Transport\ProxyProtocol;
+use Carrier\Transport\ProxyProtocolException;
 use Carrier\Transport\Server;
 use Carrier\Log\Logger;
 
@@ -28,6 +30,7 @@ final class RloginServer implements Server
         private readonly \Closure $handler,
         private readonly Logger $logger,
         private readonly ConnectionLimiter $limiter,
+        private readonly bool $proxyProtocol = false,
     ) {
     }
 
@@ -61,6 +64,19 @@ final class RloginServer implements Server
     private function serve(Socket $socket): void
     {
         $address = $socket->getRemoteAddress()->toString();
+        $leftover = '';
+
+        if ($this->proxyProtocol) {
+            try {
+                ['address' => $forwarded, 'leftover' => $leftover] = ProxyProtocol::read($socket);
+                $address = $forwarded ?? $address;
+            } catch (ProxyProtocolException $e) {
+                $this->logger->warning('rlogin {address}: {error}', ['address' => $address, 'error' => $e->getMessage()]);
+                $socket->close();
+
+                return;
+            }
+        }
 
         if (! $this->limiter->acquire($address)) {
             $this->logger->warning('rlogin {address}: too many connections from this address', ['address' => $address]);
@@ -70,7 +86,7 @@ final class RloginServer implements Server
         }
 
         try {
-            $connection = RloginConnection::handshake($socket);
+            $connection = RloginConnection::handshake($socket, $address, $leftover);
             ($this->handler)($connection);
         } catch (\Throwable $e) {
             $this->logger->warning('rlogin session ended: {error}', ['error' => $e]);

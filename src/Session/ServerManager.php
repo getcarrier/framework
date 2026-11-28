@@ -50,9 +50,9 @@ final class ServerManager
             : $configured;
 
         $this->servers = array_values(array_filter([
-            ($a = $address('telnet', $this->serversConfig->telnet)) ? new TelnetServer($a, $handler, $this->logger, $this->limiter) : null,
+            ($a = $address('telnet', $this->serversConfig->telnet)) ? new TelnetServer($a, $handler, $this->logger, $this->limiter, in_array('telnet', $this->serversConfig->proxyProtocol, true)) : null,
             ($a = $address('ssh', $this->serversConfig->ssh)) ? new SshServer($a, $handler, $this->logger, HostKeys::load($this->config->storage('keys')), $this->serversConfig, $this->limiter) : null,
-            ($a = $address('rlogin', $this->serversConfig->rlogin)) ? new RloginServer($a, $handler, $this->logger, $this->limiter) : null,
+            ($a = $address('rlogin', $this->serversConfig->rlogin)) ? new RloginServer($a, $handler, $this->logger, $this->limiter, in_array('rlogin', $this->serversConfig->proxyProtocol, true)) : null,
             ($a = $address('web', $this->serversConfig->web)) ? new WebServer($a, $handler, $this->logger, $this->config, $this->serversConfig, $this->routes, $this->container, $this->limiter) : null,
         ]));
 

@@ -17,6 +17,8 @@ final class ServersConfig
      * @param int $maxConnectionsPerAddress open connections one address may hold across all transports (0 = no limit)
      * @param int $maxPendingSsh SSH connections that may be mid-handshake or unauthenticated at once (0 = no limit)
      * @param int $sshLoginGrace seconds an SSH client has from connecting to finishing authentication
+     * @param list<string> $proxyProtocol listeners ('telnet', 'ssh', 'rlogin') behind a TCP proxy that sends the PROXY
+     *                                    protocol header; on these the header is required and gives the caller's address
      */
     public function __construct(
         public ?string $telnet = '0.0.0.0:2323',
@@ -29,6 +31,7 @@ final class ServersConfig
         public int $maxConnectionsPerAddress = 8,
         public int $maxPendingSsh = 32,
         public int $sshLoginGrace = 60,
+        public array $proxyProtocol = [],
     ) {
     }
 }

@@ -16,16 +16,16 @@ final class RloginConnection extends BufferedConnection
 {
     private bool $closed = false;
 
-    private function __construct(private readonly Socket $socket, string $leftover)
+    private function __construct(private readonly Socket $socket, string $leftover, ?string $remoteAddress = null)
     {
-        parent::__construct($socket->getRemoteAddress()->toString());
+        parent::__construct($remoteAddress ?? $socket->getRemoteAddress()->toString());
         $this->input->push($leftover);
         async($this->readLoop(...))->ignore();
     }
 
-    public static function handshake(Socket $socket): self
+    /** @param string $buffer bytes already read from the socket (after a PROXY header) */
+    public static function handshake(Socket $socket, ?string $remoteAddress = null, string $buffer = ''): self
     {
-        $buffer = '';
         $timeout = new TimeoutCancellation(10);
 
         while (substr_count($buffer, "\0") < 4) {
@@ -42,7 +42,7 @@ final class RloginConnection extends BufferedConnection
         [, $clientUser, $serverUser, $terminal] = $parts;
         $socket->write("\0");
 
-        $connection = new self($socket, $parts[4] ?? '');
+        $connection = new self($socket, $parts[4] ?? '', $remoteAddress);
         $connection->info->type = strtolower(explode('/', $terminal)[0] ?: 'rlogin');
 
         if ($serverUser !== '') {

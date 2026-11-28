@@ -16,4 +16,5 @@ return new ServersConfig(
     sshBanner: 'Welcome! Log in with your BBS handle and password, or as "new" to apply.',
     trustedProxies: array_values(array_filter(array_map(trim(...), explode(',', (string) env('WEB_TRUSTED_PROXIES', ''))))),
     maxConnectionsPerAddress: (int) env('MAX_CONNECTIONS_PER_ADDRESS', 8),
+    proxyProtocol: array_values(array_filter(array_map(trim(...), explode(',', (string) env('PROXY_PROTOCOL', ''))))),
 );

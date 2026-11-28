@@ -10,6 +10,8 @@ use Carrier\Config\ServersConfig;
 use Carrier\Log\Logger;
 use Carrier\Transport\Connection;
 use Carrier\Transport\ConnectionLimiter;
+use Carrier\Transport\ProxyProtocol;
+use Carrier\Transport\ProxyProtocolException;
 use Carrier\Transport\Server;
 
 use function Amp\async;
@@ -58,6 +60,19 @@ final class SshServer implements Server
     private function serve(Socket $socket): void
     {
         $address = $socket->getRemoteAddress()->toString();
+        $leftover = '';
+
+        if (in_array('ssh', $this->config->proxyProtocol, true)) {
+            try {
+                ['address' => $forwarded, 'leftover' => $leftover] = ProxyProtocol::read($socket);
+                $address = $forwarded ?? $address;
+            } catch (ProxyProtocolException $e) {
+                $this->logger->warning('ssh {address}: {error}', ['address' => $address, 'error' => $e->getMessage()]);
+                $socket->close();
+
+                return;
+            }
+        }
 
         if (! $this->limiter->acquire($address)) {
             $this->logger->warning('ssh {address}: too many connections from this address', ['address' => $address]);
@@ -75,7 +90,16 @@ final class SshServer implements Server
         }
 
         try {
-            new SshConnection($socket, $this->hostKeys, $this->handler, $this->logger, $this->config, $this->limiter)->run();
+            new SshConnection(
+                $socket,
+                $this->hostKeys,
+                $this->handler,
+                $this->logger,
+                $this->config,
+                $this->limiter,
+                $address,
+                $leftover,
+            )->run();
         } finally {
             $this->limiter->release($address);
         }
