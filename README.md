@@ -15,6 +15,6 @@ Start a new board from the starter project rather than requiring this package di
 composer create-project carrier/app my-board
 ```
 
-Documentation, issues and pull requests live in the monorepo, [getcarrier/carrier](https://github.com/getcarrier/carrier). This repository is a read-only split of its `packages/framework` folder.
+Documentation is at [carrierbbs.com/docs](https://carrierbbs.com/docs). Issues and pull requests go to the monorepo, [getcarrier/carrier](https://github.com/getcarrier/carrier). This repository is a read-only split of its `packages/framework` folder.
 
 MIT licensed. The VGA font in the web kit is by VileR (CC BY-SA 4.0); see `kits/web/resources/web/assets/vendor/`.
